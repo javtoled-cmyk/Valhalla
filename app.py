@@ -13,6 +13,7 @@ import unicodedata
 from io import BytesIO
 from pathlib import Path
 
+import altair as alt
 import numpy as np
 import openpyxl
 import pandas as pd
@@ -243,6 +244,93 @@ def generar_excel(hojas):
 
 
 # --------------------------------------------------------------------------
+# Gráficos
+# --------------------------------------------------------------------------
+def nombre_corto(capitulo, largo=28):
+    numero, _, texto = capitulo.partition(". ")
+    texto = texto.capitalize()
+    return f"{numero}. {texto[:largo]}{'…' if len(texto) > largo else ''}"
+
+
+def mostrar_graficos(resultado, detalle):
+    if detalle.empty:
+        st.info("No hay mano de obra en los capítulos elegidos.")
+        return
+    datos = detalle.merge(resultado[["Item", "Partida", "Capítulo"]], on="Item")
+    datos["Capitulo_corto"] = datos["Capítulo"].map(nombre_corto)
+    orden_cap = list(dict.fromkeys(datos.sort_values("Item", key=lambda s: s.map(
+        lambda x: tuple(int(p) for p in x.split("."))))["Capitulo_corto"]))
+    orden_esp = list(datos.groupby("Especialidad")["Días-hombre"].sum().sort_values(ascending=False).index)
+    color = alt.Color("Especialidad:N", sort=orden_esp, scale=alt.Scale(scheme="tableau20"),
+                      legend=alt.Legend(orient="bottom", columns=4, title=None))
+
+    izquierda, derecha = st.columns(2)
+    with izquierda:
+        st.markdown("**¿Qué especialidades concentran la mano de obra?**")
+        por_esp = datos.groupby("Especialidad", as_index=False)["Días-hombre"].sum()
+        por_esp["%"] = por_esp["Días-hombre"] / por_esp["Días-hombre"].sum()
+        dona = alt.Chart(por_esp).mark_arc(innerRadius=70, stroke="white").encode(
+            theta="Días-hombre:Q",
+            color=color,
+            order=alt.Order("Días-hombre:Q", sort="descending"),
+            tooltip=["Especialidad", alt.Tooltip("Días-hombre:Q", format=",.1f"), alt.Tooltip("%:Q", format=".1%")],
+        ).properties(height=340)
+        st.altair_chart(dona, width="stretch")
+    with derecha:
+        st.markdown("**¿Cuánto duran las partidas?**")
+        duraciones = resultado.loc[resultado["Duración (días)"] > 0, ["Item", "Partida", "Duración (días)"]]
+        histograma = alt.Chart(duraciones).mark_bar(color="#2563a6").encode(
+            x=alt.X("Duración (días):Q", bin=alt.Bin(maxbins=25), title="Duración (días)"),
+            y=alt.Y("count():Q", title="Número de partidas"),
+            tooltip=[alt.Tooltip("count():Q", title="Partidas")],
+        ).properties(height=340)
+        promedio = alt.Chart(pd.DataFrame({"x": [duraciones["Duración (días)"].mean()]})).mark_rule(
+            color="#b75537", strokeDash=[6, 4], size=2).encode(x="x:Q", tooltip=[alt.Tooltip("x:Q", title="Promedio", format=".1f")])
+        st.altair_chart(histograma + promedio, width="stretch")
+        st.caption("La línea roja punteada marca la duración promedio.")
+
+    st.markdown("**Días-hombre por capítulo y especialidad**")
+    apilado = alt.Chart(datos).mark_bar().encode(
+        y=alt.Y("Capitulo_corto:N", sort=orden_cap, title=None),
+        x=alt.X("sum(Días-hombre):Q", title="Días-hombre"),
+        color=color,
+        order=alt.Order("Especialidad:N"),
+        tooltip=["Capitulo_corto", "Especialidad", alt.Tooltip("sum(Días-hombre):Q", title="Días-hombre", format=",.1f")],
+    ).properties(height=max(260, 34 * len(orden_cap)))
+    st.altair_chart(apilado, width="stretch")
+
+    st.markdown("**Mapa de calor: dónde trabaja cada especialidad**")
+    calor = datos.groupby(["Capitulo_corto", "Especialidad"], as_index=False)["Días-hombre"].sum()
+    base = alt.Chart(calor).encode(
+        x=alt.X("Especialidad:N", sort=orden_esp, title=None, axis=alt.Axis(labelAngle=-35)),
+        y=alt.Y("Capitulo_corto:N", sort=orden_cap, title=None),
+    )
+    mapa = base.mark_rect().encode(
+        color=alt.Color("Días-hombre:Q", scale=alt.Scale(scheme="blues"), legend=alt.Legend(title="Días-hombre")),
+        tooltip=["Capitulo_corto", "Especialidad", alt.Tooltip("Días-hombre:Q", format=",.1f")],
+    )
+    texto = base.mark_text(fontSize=11).encode(
+        text=alt.Text("Días-hombre:Q", format=".0f"),
+        color=alt.condition(alt.datum["Días-hombre"] > calor["Días-hombre"].max() * 0.5,
+                            alt.value("white"), alt.value("#333")),
+    )
+    st.altair_chart((mapa + texto).properties(height=max(260, 34 * len(orden_cap))), width="stretch")
+
+    st.markdown("**Las 15 partidas que más mano de obra necesitan**")
+    top = resultado.nlargest(15, "Días-hombre").copy()
+    top["Etiqueta"] = top["Item"] + " " + top["Partida"].str.slice(0, 40)
+    top["Capitulo_corto"] = top["Capítulo"].map(nombre_corto)
+    barras = alt.Chart(top).mark_bar().encode(
+        y=alt.Y("Etiqueta:N", sort="-x", title=None),
+        x=alt.X("Días-hombre:Q"),
+        color=alt.Color("Capitulo_corto:N", legend=alt.Legend(orient="bottom", title=None, columns=3)),
+        tooltip=["Item", "Partida", "Especialidades", alt.Tooltip("Días-hombre:Q", format=",.1f"),
+                 alt.Tooltip("Duración (días):Q", format=".1f")],
+    ).properties(height=34 * len(top))
+    st.altair_chart(barras, width="stretch")
+
+
+# --------------------------------------------------------------------------
 # Interfaz
 # --------------------------------------------------------------------------
 def archivo_por_defecto():
@@ -319,9 +407,12 @@ def principal():
         "qué partidas se hacen en paralelo y cuáles dependen de otras."
     )
 
-    pestanas = st.tabs(["Por partida", "Por especialidad", "Por capítulo", "Detalle de mano de obra"])
+    pestanas = st.tabs(["Gráficos", "Por partida", "Por especialidad", "Por capítulo", "Detalle de mano de obra"])
 
     with pestanas[0]:
+        mostrar_graficos(resultado, detalle)
+
+    with pestanas[1]:
         st.write("Puedes cambiar el número de **cuadrillas** de una partida para ver cómo baja su duración.")
         columnas = ["Item", "Capítulo", "Grupo", "Partida", "Unidad", "Cantidad", "Cuadrillas",
                     "Trabajadores por cuadrilla", "Especialidades", "Duración (días)", "Días-hombre", "Horas-hombre"]
@@ -350,7 +441,7 @@ def principal():
         )
         st.bar_chart(grafico, horizontal=True, height=max(300, 26 * len(grafico)))
 
-    with pestanas[1]:
+    with pestanas[2]:
         por_especialidad = (
             detalle.groupby("Especialidad")
             .agg(**{
@@ -373,7 +464,7 @@ def principal():
         st.dataframe(filas, hide_index=True, width="stretch",
                      column_config=formato(["Días cuadrilla", "Días-hombre", "Horas-hombre"]))
 
-    with pestanas[2]:
+    with pestanas[3]:
         por_capitulo = (
             resultado.groupby("Capítulo", sort=False)
             .agg(**{
@@ -389,7 +480,7 @@ def principal():
                      column_config=formato(["Duración promedio (días)", "Suma de duraciones (días)", "Días-hombre", "Horas-hombre"]))
         st.bar_chart(por_capitulo.set_index("Capítulo")["Días-hombre"], horizontal=True)
 
-    with pestanas[3]:
+    with pestanas[4]:
         st.write("Cada fila es una cuadrilla dentro de una partida, tal como aparece en el análisis de precios unitarios.")
         st.dataframe(
             detalle.merge(resultado[["Item", "Partida"]], on="Item")[
