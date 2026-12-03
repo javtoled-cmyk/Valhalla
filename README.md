@@ -1,25 +1,33 @@
-# Duración de partidas de construcción
+# Duración y mano de obra por partida
 
-Abre `vista.html` en el navegador para explorar los gráficos y escenarios con datos de ejemplo. La vista HTML funciona sin conexión y sin instalar dependencias.
+App en Streamlit que lee el presupuesto de obra en Excel (hoja de presupuesto + una hoja de análisis de precios unitarios por partida) y calcula, para cada partida:
 
-Desde esta carpeta, ejecuta:
+- **Duración en días**
+- **Días-hombre y horas-hombre** de mano de obra
+- **Especialidades** que participan (jornal, maestro carpintero, maestro eléctrico, concretero, etc.)
+
+También muestra la duración promedio por partida y por capítulo, el total de mano de obra por especialidad, y permite descargar todos los resultados en Excel.
+
+## Cómo usarla
+
+Desde esta carpeta, en la terminal de VS Code:
 
 ```powershell
-pip install streamlit pandas matplotlib openpyxl
+pip install -r requirements.txt
 streamlit run app.py
 ```
 
-La app se abre con partidas de ejemplo. Puedes descargar esa planilla o cargar tu propio archivo `.xlsx`. La primera hoja debe tener los encabezados en la primera fila.
+Se abre en el navegador. Si hay un Excel en la carpeta (de preferencia con "Presupuesto" en el nombre), lo analiza automáticamente. También puedes subir otro archivo desde la app.
 
-| Columna | Contenido |
-| --- | --- |
-| `Partida` | Nombre de la partida |
-| `Categoria` | Categoría o especialidad |
-| `Unidad` | Unidad de medida, como m² o m³ |
-| `Cantidad` | Cantidad mayor o igual a cero |
-| `Rendimiento_Diario` | Cantidad ejecutada por cuadrilla en un día, mayor que cero |
-| `Cuadrillas` | Entero mayor o igual a uno. Si falta la columna o una celda está vacía, se usa 1 |
+## Formato del Excel
 
-Edita los datos en la primera tabla. Los resultados y gráficos se recalculan al confirmar una edición o mover un control. Puedes descargar las partidas con sus duraciones calculadas en Excel o CSV.
+- Una hoja de presupuesto cuyo nombre empiece con **PPTO** (por ejemplo "PPTO MODIFICADO"), con columnas ITEM, DESIGNACIÓN, U y CANT. De aquí salen los capítulos, los grupos y las cantidades.
+- Una hoja por partida con el nombre del ítem (por ejemplo **2.3.3**), con la sección **"C- Mano de Obra"** y las columnas Descripción Recurso y Rendimiento (días por unidad).
+- Si el nombre del recurso trae un número entre paréntesis, por ejemplo **"Jornal (2)"**, se cuentan 2 trabajadores.
 
-Los días base se calculan dividiendo la cantidad por el rendimiento diario y por el número de cuadrillas. Los días estimados incluyen la holgura. Los escenarios optimista y pesimista aplican, respectivamente, una reducción y un aumento sobre el estimado. Los totales suman duraciones de partidas. El plazo de obra depende también de las dependencias y de las partidas ejecutadas en paralelo.
+## Cálculos
+
+- Días de cada cuadrilla = cantidad × rendimiento.
+- Duración de la partida = días de la cuadrilla más lenta (si trabajan en paralelo) o la suma (si trabajan una después de otra). Se divide por el número de cuadrillas y se le suma la holgura.
+- Días-hombre = días de cada cuadrilla × trabajadores. Horas-hombre = días-hombre × horas por jornada.
+- La suma de duraciones no es el plazo de obra: el plazo depende de qué partidas se hacen en paralelo.
