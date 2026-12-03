@@ -11,15 +11,12 @@ partida:
 import re
 import unicodedata
 from io import BytesIO
-from pathlib import Path
 
 import altair as alt
 import numpy as np
 import openpyxl
 import pandas as pd
 import streamlit as st
-
-CARPETA = Path(__file__).parent
 
 # Nombres de especialidad unificados (clave sin tildes ni mayúsculas).
 ESPECIALIDADES = {
@@ -333,12 +330,6 @@ def mostrar_graficos(resultado, detalle):
 # --------------------------------------------------------------------------
 # Interfaz
 # --------------------------------------------------------------------------
-def archivo_por_defecto():
-    candidatos = sorted(CARPETA.glob("*.xlsx"))
-    preferidos = [c for c in candidatos if "presupuesto" in c.name.lower()]
-    return (preferidos or candidatos or [None])[0]
-
-
 def formato(columnas, decimales=1):
     return {c: st.column_config.NumberColumn(format=f"%.{decimales}f") for c in columnas}
 
@@ -347,15 +338,22 @@ def principal():
     st.set_page_config(page_title="Duración y mano de obra por partida", layout="wide")
     st.title("Duración y mano de obra por partida")
 
-    subido = st.file_uploader("Cargar presupuesto (.xlsx)", type=["xlsx"])
-    if subido is not None:
-        contenido, nombre = subido.getvalue(), subido.name
-    else:
-        defecto = archivo_por_defecto()
-        if defecto is None:
-            st.info("Sube el Excel del presupuesto para comenzar.")
-            return
-        contenido, nombre = defecto.read_bytes(), defecto.name
+    subido = st.file_uploader("Sube el presupuesto de la obra (.xlsx)", type=["xlsx"])
+    if subido is None:
+        st.info(
+            "**Sube un presupuesto en Excel para comenzar.** La app calcula la duración de cada "
+            "partida, la mano de obra que necesita y qué especialidades participan."
+        )
+        st.markdown(
+            """
+**El Excel debe tener:**
+- Una hoja de presupuesto cuyo nombre empiece con **PPTO** (por ejemplo «PPTO MODIFICADO»), con las columnas ITEM, DESIGNACIÓN, U y CANT.
+- Una hoja por partida con el número del ítem como nombre (por ejemplo **2.3.3**), con su análisis de precios unitarios.
+- En cada hoja de partida, la sección **«C- Mano de Obra»** con las columnas *Descripción Recurso* y *Rendimiento* (días por unidad).
+"""
+        )
+        return
+    contenido, nombre = subido.getvalue(), subido.name
     st.caption(f"Archivo analizado: **{nombre}**")
 
     try:
