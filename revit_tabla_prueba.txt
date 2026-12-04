@@ -1,0 +1,8 @@
+"<Tabla de cuantificación de muros>"
+"Familia y tipo"	"Nivel base"	"Material estructural"	"Longitud"	"Área"	"Volumen"	"Recuento"
+
+"Muro básico: Albañilería 14 cm"	"Nivel 1"	"Ladrillo"	"10000 mm"	"24.00 m²"	"3.36 m³"	"1"
+"Muro básico: Albañilería 14 cm"	"Nivel 1"	"Ladrillo"	"10000 mm"	"24.00 m²"	"3.36 m³"	"1"
+"Muro básico: Albañilería 14 cm"	"Nivel 1"	"Ladrillo"	"6000 mm"	"14.40 m²"	"2.02 m³"	"1"
+"Muro básico: Albañilería 14 cm"	"Nivel 1"	"Ladrillo"	"6000 mm"	"14.40 m²"	"2.02 m³"	"1"
+"Total general: 4"	""	""	"32000 mm"	"76.80 m²"	"10.76 m³"	"4"

@@ -1,0 +1,9 @@
+streamlit>=1.50
+pandas
+openpyxl
+numpy
+altair
+xlrd
+odfpy
+ifcopenshell>=0.8
+ezdxf
